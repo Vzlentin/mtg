@@ -1037,6 +1037,18 @@ class CardDatabaseTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, "mtg: no card matches\n")
 
+    def test_random_json_without_a_match_prints_an_empty_list(self):
+        result = self.mtg("random", "--name", "treasure", "--json")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout), [])
+        self.assertEqual(result.stderr, "mtg: no card matches\n")
+
+    def test_random_rejects_a_malformed_full_text_query(self):
+        result = self.mtg("random", "--fts", '"')
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue(result.stderr.startswith("mtg: search failed: "), result.stderr)
+
     def test_deck_accepts_a_valid_commander_list(self):
         result = self.mtg("deck", "-", stdin=valid_deck())
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

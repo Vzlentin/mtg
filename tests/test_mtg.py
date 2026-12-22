@@ -1014,6 +1014,29 @@ class CardDatabaseTest(unittest.TestCase):
         self.assertIn("unknown tag 'removel'", result.stderr)
         self.assertIn("removal", result.stderr)
 
+    def test_random_prints_one_card_that_matches_the_filters(self):
+        filters = ("--type", "instant", "--legal", "modern")
+        cards = {
+            self.mtg("card", name).stdout
+            for name in ("Counterspell", "Expedite", "Wear // Tear")
+        }
+        # 20 equal picks out of 3 cards happen once in a billion runs.
+        picks = {self.mtg("random", *filters).stdout for _ in range(20)}
+        self.assertLessEqual(picks, cards)
+        self.assertGreater(len(picks), 1)
+
+    def test_random_prints_json_and_markdown(self):
+        for option in ("--json", "--md"):
+            result = self.mtg("random", "--gc", option)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, self.mtg("card", "Gamble", option).stdout)
+
+    def test_random_without_a_match_fails(self):
+        result = self.mtg("random", "--name", "treasure")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "mtg: no card matches\n")
+
     def test_deck_accepts_a_valid_commander_list(self):
         result = self.mtg("deck", "-", stdin=valid_deck())
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -32,13 +32,14 @@ mtg changes                      # what the last upgrade changed: new cards, tex
 mtg card "Lightning Bolt" --rulings
 mtg search --legal pauper --colors r --type instant --mv 1 --text damage
 mtg search --ci rw --legal commander --tag removal --sort edhrec
+mtg random --type creature --legal modern   # one random card, same filters as search
 mtg deck burn.txt --format modern
 mtg deck https://archidekt.com/decks/872380
 mtg deck feather.txt --commander "Feather, the Redeemed" --combos
 mtg sql "SELECT name FROM cards WHERE json_extract(legalities, '$.modern') = 'banned'"
 ```
 
-`mtg <command> --help` lists the options. Most commands take `--json`, and `card`, `search` and `deck` take `--md`.
+`mtg <command> --help` lists the options. Most commands take `--json`, and `card`, `search`, `random` and `deck` take `--md`.
 
 `mtg card` finds a card by its full name or by one face, and ignores case and accents. It prints the Oracle text, the legality in the main formats, the first printing, the lowest price, and on request the rulings and all printings.
 

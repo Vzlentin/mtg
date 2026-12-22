@@ -1699,6 +1699,31 @@ def cmd_search(args):
     return 0
 
 
+def cmd_random(args):
+    connection = open_db()
+    where, params = search_filters(connection, args)
+    try:
+        row = connection.execute(
+            f"SELECT c.oracle_id FROM cards c WHERE {where} ORDER BY RANDOM() LIMIT 1",
+            params,
+        ).fetchone()
+    except sqlite3.OperationalError as error:
+        raise MtgError(f"search failed: {error}") from None
+    if row is None:
+        if args.json:
+            print_json([])
+        print("mtg: no card matches", file=sys.stderr)
+        return 1
+    payload = card_payload(connection, row["oracle_id"])
+    if args.json:
+        print_json([payload])
+    elif args.md:
+        print(card_markdown(payload))
+    else:
+        print(card_text(payload))
+    return 0
+
+
 def cmd_sets(args):
     connection = open_db()
     where = []
@@ -2598,7 +2623,68 @@ def cmd_deck(args):
     return 1 if result["problems"] else 0
 
 
+def filter_parser():
+    """Card filters, the options that search_filters reads."""
+    filters = argparse.ArgumentParser(add_help=False)
+    filters.add_argument("--name", action="append", help="part of the name")
+    filters.add_argument(
+        "--text", action="append", help="part of the Oracle text, case ignored"
+    )
+    filters.add_argument(
+        "--regex",
+        action="append",
+        help="regular expression on the Oracle text, case ignored",
+    )
+    filters.add_argument(
+        "--fts",
+        help="SQLite FTS5 query on name, type and text, such as 'draw NEAR card'",
+    )
+    filters.add_argument(
+        "--type",
+        action="append",
+        help="part of the type line, commas mean OR: instant,sorcery",
+    )
+    filters.add_argument(
+        "--ci",
+        help="color identity within these colors, such as rw, or c for colorless",
+    )
+    filters.add_argument(
+        "--colors",
+        help="card colors within these colors, such as rw, or c for colorless",
+    )
+    filters.add_argument(
+        "--mv", action="append", help="mana value, such as 3, <=2 or >=5"
+    )
+    filters.add_argument(
+        "--legal", help="legal in this format, such as modern, pauper or commander"
+    )
+    filters.add_argument(
+        "--since", metavar="DATE", help="first printed after this date (YYYY-MM-DD)"
+    )
+    filters.add_argument(
+        "--set", action="append", help="has a printing in this set code, commas mean OR"
+    )
+    filters.add_argument("--gc", action="store_true", help="Game Changers only")
+    filters.add_argument(
+        "--tag",
+        action="append",
+        help="Scryfall Tagger tag with its child tags, such as removal",
+    )
+    filters.add_argument(
+        "--digital",
+        action="store_true",
+        help="include cards that exist only in digital games",
+    )
+    filters.add_argument(
+        "--all-layouts",
+        action="store_true",
+        help="include tokens, emblems and art cards",
+    )
+    return filters
+
+
 def build_parser():
+    filters = filter_parser()
     parser = argparse.ArgumentParser(
         prog="mtg",
         description="Local Magic: The Gathering card database built from Scryfall bulk data.",
@@ -2642,61 +2728,9 @@ def build_parser():
     card.set_defaults(handler=cmd_card)
 
     search = commands.add_parser(
-        "search", help="find cards with filters (all filters must match)"
-    )
-    search.add_argument("--name", action="append", help="part of the name")
-    search.add_argument(
-        "--text", action="append", help="part of the Oracle text, case ignored"
-    )
-    search.add_argument(
-        "--regex",
-        action="append",
-        help="regular expression on the Oracle text, case ignored",
-    )
-    search.add_argument(
-        "--fts",
-        help="SQLite FTS5 query on name, type and text, such as 'draw NEAR card'",
-    )
-    search.add_argument(
-        "--type",
-        action="append",
-        help="part of the type line, commas mean OR: instant,sorcery",
-    )
-    search.add_argument(
-        "--ci",
-        help="color identity within these colors, such as rw, or c for colorless",
-    )
-    search.add_argument(
-        "--colors",
-        help="card colors within these colors, such as rw, or c for colorless",
-    )
-    search.add_argument(
-        "--mv", action="append", help="mana value, such as 3, <=2 or >=5"
-    )
-    search.add_argument(
-        "--legal", help="legal in this format, such as modern, pauper or commander"
-    )
-    search.add_argument(
-        "--since", metavar="DATE", help="first printed after this date (YYYY-MM-DD)"
-    )
-    search.add_argument(
-        "--set", action="append", help="has a printing in this set code, commas mean OR"
-    )
-    search.add_argument("--gc", action="store_true", help="Game Changers only")
-    search.add_argument(
-        "--tag",
-        action="append",
-        help="Scryfall Tagger tag with its child tags, such as removal",
-    )
-    search.add_argument(
-        "--digital",
-        action="store_true",
-        help="include cards that exist only in digital games",
-    )
-    search.add_argument(
-        "--all-layouts",
-        action="store_true",
-        help="include tokens, emblems and art cards",
+        "search",
+        parents=[filters],
+        help="find cards with filters (all filters must match)",
     )
     search.add_argument(
         "--sort",
@@ -2718,6 +2752,16 @@ def build_parser():
         "--count", action="store_true", help="print only the number of results"
     )
     search.set_defaults(handler=cmd_search)
+
+    random_card = commands.add_parser(
+        "random",
+        parents=[filters],
+        help="print one random card, with the filters of search",
+    )
+    random_output = random_card.add_mutually_exclusive_group()
+    random_output.add_argument("--md", action="store_true", help="print Markdown")
+    random_output.add_argument("--json", action="store_true", help="print JSON")
+    random_card.set_defaults(handler=cmd_random)
 
     sets = commands.add_parser("sets", help="list sets")
     sets.add_argument(
